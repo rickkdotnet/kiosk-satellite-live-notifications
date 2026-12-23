@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17
+
+- Add an optional KS tap action per notification row, shared by the overlay and native dashboard card.
+
 ## 0.1.16
 
 - Add an overlay close button that dismisses the primary entity until the dismissed notification's visibility rule goes false and then true.

@@ -17,6 +17,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.animation.PathInterpolator;
@@ -33,6 +34,8 @@ final class NotificationChip extends FrameLayout {
     private final Row first, second;
     private Row current, outgoing;
     private NotificationModel.Item item;
+    private NotificationModel.Entry pressedEntry;
+    private boolean hasTouchPress;
     private AnimatorSet transition;
     private int contentHeight;
     private final boolean adaptiveWidth;
@@ -47,7 +50,7 @@ final class NotificationChip extends FrameLayout {
     private final ViewTreeObserver.OnGlobalLayoutListener redrawAfterLayout = this::postInvalidateOnAnimation;
 
     NotificationChip(Context context, KsTheme theme, boolean adaptiveWidth, int textScale, boolean darkSurface,
-                     Consumer<NotificationModel.Item> dismiss) {
+                     Consumer<NotificationModel.Item> dismiss, Consumer<NotificationModel.Item> tap) {
         super(context);
         this.theme = theme;
         this.adaptiveWidth = adaptiveWidth;
@@ -57,6 +60,12 @@ final class NotificationChip extends FrameLayout {
         setClipToPadding(true);
         setClipToOutline(true);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setOnClickListener(view -> {
+            if (item != null && item.entry != null && item.entry.hasTapAction
+                && (!hasTouchPress || pressedEntry == item.entry)) tap.accept(item);
+            hasTouchPress = false;
+            pressedEntry = null;
+        });
         setClickable(false);
         setFocusable(false);
         first = new Row(context);
@@ -127,6 +136,23 @@ final class NotificationChip extends FrameLayout {
         requestLayout();
     }
 
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            hasTouchPress = true;
+            pressedEntry = item == null ? null : item.entry;
+        } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            hasTouchPress = false;
+            pressedEntry = null;
+        }
+        return super.onTouchEvent(event);
+    }
+
+    private void setActionable(boolean actionable) {
+        setClickable(actionable);
+        setFocusable(actionable);
+        setImportantForAccessibility(actionable ? IMPORTANT_FOR_ACCESSIBILITY_YES : IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
     void show(NotificationModel.Item next, boolean motion, int scale, boolean darkSurface,
               ScreensaverAppearance appearance, int opacity) {
         setAlpha(opacity / 100f);
@@ -144,6 +170,7 @@ final class NotificationChip extends FrameLayout {
             return;
         }
         close.setVisibility(next.entry == null ? GONE : VISIBLE);
+        setActionable(next.entry != null && next.entry.hasTapAction);
         boolean changed = item != null && item.id != next.id;
         setContentDescription(next.description());
         boolean wasVisible = getVisibility() == VISIBLE;
@@ -209,6 +236,7 @@ final class NotificationChip extends FrameLayout {
 
     void dispose() {
         finishTransition();
+        setActionable(false);
         item = null;
         stopPulse();
         close.setVisibility(GONE);

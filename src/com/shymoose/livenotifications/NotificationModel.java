@@ -113,7 +113,7 @@ final class NotificationModel {
         final String entity, label, iconEntity, valueEntity, valueAttribute;
         final String conditionEntity, conditionAttribute, rule, operand;
         final String progressMode, progressEntity, progressAttribute;
-        final boolean liveIndicator, showPercentage, showState;
+        final boolean liveIndicator, showPercentage, showState, hasTapAction;
         final BigDecimal numericOperand;
 
         Entry(int id, Map<?, ?> row) {
@@ -144,6 +144,9 @@ final class NotificationModel {
             liveIndicator = bool(row, "liveIndicator", false);
             showPercentage = bool(row, "showPercentage", true);
             showState = bool(row, "showState", true);
+            Object action = row.get("tapAction");
+            // KS owns the action and its validation; only its presence matters here.
+            hasTapAction = action instanceof Map<?, ?> && !((Map<?, ?>) action).isEmpty();
         }
 
         String problem(Map<String, Snapshot> snapshots) {

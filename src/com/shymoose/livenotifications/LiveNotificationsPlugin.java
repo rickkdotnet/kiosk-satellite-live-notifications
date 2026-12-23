@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import me.jxl.kiosk.plugins.KioskPlugin;
 import me.jxl.kiosk.plugins.KsTheme;
 import me.jxl.kiosk.plugins.OverlayFactory;
@@ -71,6 +72,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
     private boolean cardHeld;
     private Map<String, Object> lastCardData, pendingCardData;
     private long cardPublishedAt;
+    private String cardTapToken;
     private boolean hostApiReady, appearanceSupported, appearanceReady;
     private boolean screenKnown, saverKnown;
     private ScreensaverAppearance appearance = ScreensaverAppearance.NORMAL;
@@ -113,6 +115,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         cardsWanted = cardRevision = 0;
         cardHeld = false;
         lastCardData = pendingCardData = null;
+        cardTapToken = null;
         cardPublishedAt = clock.now() - DashboardCard.PUBLISH_MS;
         sourceError = null;
         subscribed.clear();
@@ -291,7 +294,33 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
     }
 
     @Override public synchronized void execute(String command, Map<String, Object> arguments) {
-        host.status("Live notifications has no content actions. Use its settings to configure it.", true);
+        if (!"tapNotification".equals(command) || !canRunActions() || !cardActive
+            || cardTapToken == null || liveSelected == null) return;
+        Object args = arguments.get("args");
+        if (args instanceof List<?> && ((List<?>) args).equals(Collections.singletonList(cardTapToken))) {
+            runTap(liveSelected.entry);
+        }
+    }
+
+    private boolean canRunActions() {
+        return running && runtimeError == null && config != null;
+    }
+
+    synchronized void tapOverlay(NotificationModel.Item item) {
+        if (canRunActions() && shown && !preview && selected != null && item.entry == selected.entry) {
+            runTap(item.entry);
+        }
+    }
+
+    private void runTap(NotificationModel.Entry entry) {
+        if (entry == null || !entry.hasTapAction || !config.entries.contains(entry)) return;
+        try {
+            host.runAction("entries." + entry.id + ".tapAction", (ok, data, error) -> {
+                // The host handles permission checks and owns the configured action.
+            });
+        } catch (RuntimeException | LinkageError error) {
+            host.log("Cannot start notification tap action: " + error.getClass().getSimpleName());
+        }
     }
 
     @Override public synchronized void onEvent(String event, Map<String, Object> payload) {
@@ -446,7 +475,13 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         List<NotificationModel.Item> items = watch
             ? NotificationModel.eligible(config, snapshots, Locale.getDefault()) : Collections.emptyList();
         if (watch) items.removeIf(item -> dismissed.containsKey(item.entry.entity));
-        liveSelected = watch ? rotation.select(items, clock.now(), config.dwellMs) : null;
+        NotificationModel.Item next = watch ? rotation.select(items, clock.now(), config.dwellMs) : null;
+        if (!cardActive || next == null || !next.entry.hasTapAction) cardTapToken = null;
+        else if (cardTapToken == null || liveSelected == null || liveSelected.entry != next.entry) {
+            // Fresh on each selection/config change; a delayed click may not act on a different row.
+            cardTapToken = UUID.randomUUID().toString();
+        }
+        liveSelected = next;
         if (!watch) rotation.reset();
         sourceError = watch ? sourceProblems() : null;
         if (!active) {
@@ -505,6 +540,9 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
             error = true;
         } else state = "No notifications right now";
         pendingCardData = DashboardCard.data(item, state, error);
+        if (item != null && cardTapToken != null) {
+            pendingCardData.put("tapPath", "ks://plugin/ks-live-notifications/tapNotification/" + cardTapToken);
+        }
         main.removeCallbacks(publishCard);
         if (pendingCardData.equals(lastCardData)) {
             pendingCardData = null;
@@ -579,6 +617,10 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
                         darkSurface, item -> {
                             synchronized (LiveNotificationsPlugin.this) {
                                 if (shown && overlayRevision == revision) dismiss(item);
+                            }
+                        }, item -> {
+                            synchronized (LiveNotificationsPlugin.this) {
+                                if (shown && overlayRevision == revision) tapOverlay(item);
                             }
                         });
                     if (running && shown && overlayRevision == revision && runtimeError == null) {

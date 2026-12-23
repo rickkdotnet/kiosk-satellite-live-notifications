@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "ks-live-notifications",
   "name": "Live notifications",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "icon": "icon.png",
   "minAppVersion": "2026.12.18",
   "minAndroidSdk": 26,
@@ -98,7 +98,9 @@
          "visibleWhen": {"key": "progressMode", "notEquals": "Off"},
          "description": "Off hides percentage text the bar already shows."},
         {"key": "liveIndicator", "title": "Live indicator", "type": "boolean", "default": false,
-         "description": "Small light while this notification's data is live."}
+         "description": "Small light while this notification's data is live."},
+        {"key": "tapAction", "title": "Tap action", "type": "action", "default": {},
+         "description": "Runs when you tap this notification in the overlay or native dashboard card."}
       ]
     },
     {
@@ -151,5 +153,8 @@
       "description": "Sample notifications for up to two minutes. Needs Show overlay."
     }
   ],
-  "commands": []
+  "commands": [
+    {"id": "tapNotification", "title": "Run displayed notification action",
+     "description": "Used by the Live notifications dashboard card. Requires its current display token."}
+  ]
 }
