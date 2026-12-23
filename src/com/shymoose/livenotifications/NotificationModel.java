@@ -33,7 +33,7 @@ final class NotificationModel {
 
     static final class Config {
         final boolean enabled, motion, autoWidth;
-        final int dwellMs, offsetX, offsetY, width, textScale;
+        final int dwellMs, offsetX, offsetY, width, textScale, opacity;
         final String anchor, displayScope, style, screensaverStyle;
         final List<Entry> entries;
         final Set<String> sources;
@@ -53,6 +53,7 @@ final class NotificationModel {
             width = integer(settings, "width", 320, 220, 640);
             autoWidth = choice(settings, "widthMode", "Adaptive", new String[]{"Adaptive", "Custom"}).equals("Adaptive");
             textScale = integer(settings, "textScale", 100, 80, 180);
+            opacity = integer(settings, "opacity", 100, 10, 100);
             anchor = choice(settings, "anchor", "Bottom", ANCHORS);
             List<Entry> parsed = new ArrayList<>();
             Set<String> unique = new LinkedHashSet<>();
@@ -163,12 +164,22 @@ final class NotificationModel {
             return problem;
         }
 
+        boolean sameCondition(Entry other) {
+            return entity.equals(other.entity) && conditionEntity.equals(other.conditionEntity)
+                && conditionAttribute.equals(other.conditionAttribute) && rule.equals(other.rule)
+                && operand.equals(other.operand);
+        }
+
+        boolean visibleWhen(Snapshot condition) {
+            return condition != null && matches(rule, condition.scalar(conditionAttribute), operand, numericOperand);
+        }
+
         Item evaluate(Map<String, Snapshot> snapshots, Locale locale) {
             Snapshot primary = snapshots.get(entity), value = snapshots.get(valueEntity);
             Snapshot condition = snapshots.get(conditionEntity), icon = snapshots.get(iconEntity);
             if (primary == null || !primary.available() || value == null || condition == null) return null;
-            String displayed = value.scalar(valueAttribute), input = condition.scalar(conditionAttribute);
-            if (displayed == null || !matches(rule, input, operand, numericOperand)) return null;
+            String displayed = value.scalar(valueAttribute);
+            if (displayed == null || !visibleWhen(condition)) return null;
             String title = label.isEmpty() ? primary.attribute("friendly_name") : label;
             if (title == null || title.isEmpty()) title = entity;
             String iconName = icon == null || !icon.available() ? null : icon.attribute("icon");
@@ -188,7 +199,7 @@ final class NotificationModel {
                     .replaceFirst("^[-:|]\\s+", "").replaceFirst("\\s*[-:|]$", "").trim();
             }
             return new Item(id, clean(title), formatted, iconName,
-                completion, liveIndicator && problem(snapshots) == null, showState);
+                completion, liveIndicator && problem(snapshots) == null, showState, this);
         }
     }
 
@@ -221,6 +232,7 @@ final class NotificationModel {
     static final class Item {
         final int id;
         final String label, value, icon;
+        final Entry entry;
         final Double progress;
         final boolean liveIndicator, showState;
 
@@ -233,7 +245,13 @@ final class NotificationModel {
         }
 
         Item(int id, String label, String value, String icon, Double progress, boolean liveIndicator, boolean showState) {
+            this(id, label, value, icon, progress, liveIndicator, showState, null);
+        }
+
+        Item(int id, String label, String value, String icon, Double progress, boolean liveIndicator,
+             boolean showState, Entry entry) {
             this.id = id;
+            this.entry = entry;
             this.label = label;
             this.value = value;
             this.icon = icon;

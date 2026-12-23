@@ -96,14 +96,16 @@ class ContractsTest(unittest.TestCase):
         self.assertEqual([field["key"] for field in MANIFEST["settings"]
                           if field.get("input") == "field"], ["offsetX", "offsetY"])
 
-    def test_no_screensaver_control_or_touch_actions(self):
+    def test_touchable_overlay_without_screensaver_or_ha_control(self):
         source = (ROOT / "src/com/shymoose/livenotifications/LiveNotificationsPlugin.java").read_text()
         for disallowed in ("setContentInsets(", "publishScreensaver", "startScreensaver",
                            "stopScreensaver", "haCall(", "runAction(", "setOnClickListener"):
             self.assertNotIn(disallowed, source)
-        self.assertIn(".onTop(onTop).touchable(false).closeOnBack(false)", source)
+        self.assertIn(".onTop(onTop).touchable(true).closeOnBack(false)", source)
         self.assertIn("config.allows(screensaver)", source)
         chip = (ROOT / "src/com/shymoose/livenotifications/NotificationChip.java").read_text()
+        self.assertIn("close.setOnClickListener", chip)
+        self.assertIn("setAlpha(opacity / 100f)", chip)
         self.assertIn("theme.card()", chip)
         self.assertIn('theme.color("onSurface")', chip)
         self.assertIn("setSingleLine(true)", chip)

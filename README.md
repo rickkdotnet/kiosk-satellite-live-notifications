@@ -75,8 +75,10 @@ You need [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) **2026.1
 1. **Install it.** Use the install badge above, or open **Settings → Plugin Manager → Add plugin** and paste `https://github.com/dimatx/kiosk-satellite-live-notifications`.
 2. **Turn it on.** Enable **Live notifications** on each kiosk.
 3. **Add a notification.** Open **Live notifications**, choose **Add notification**, and pick a **Primary entity**. Its name, icon and state fill in automatically. Choose **Show when** to control visibility.
-4. **Set the overlay.** Under **Overlay**, set **Show on** (Always, Screensaver only, Dashboard only) and **Style**.
+4. **Set the overlay.** Under **Overlay**, set **Show on** (Always, Screensaver only, Dashboard only), **Style**, and **Opacity** (10–100%, default 100%). Opacity applies to the whole overlay, not the native dashboard card.
 5. **Place it.** Under **Placement**, turn on **Preview notifications** to position the chip, then turn it off.
+
+Tap **×** on a live overlay notification to dismiss all rows for its primary entity from the overlay and native dashboard card. Other entities keep rotating. The dismissed notification's **Show when** rule must become false and then true before the entity can return. Dismissals are local to the running plugin session.
 
 For a card, add **Live notifications** from the native dashboard's card picker. For card-only use, turn **Show overlay** off and leave the plugin enabled.
 

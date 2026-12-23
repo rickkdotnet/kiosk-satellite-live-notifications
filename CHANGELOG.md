@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.16
+
+- Add an overlay close button that dismisses the primary entity until the dismissed notification's visibility rule goes false and then true.
+- Add an Overlay opacity slider (10–100%) for dashboards and screensavers.
+
 ## 0.1.15
 
 - README rewritten for clarity.

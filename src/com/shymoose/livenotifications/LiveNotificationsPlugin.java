@@ -41,6 +41,21 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
     private final Rotation previewRotation = new Rotation();
     private final Set<String> subscribed = new LinkedHashSet<>();
     private final Map<String, NotificationModel.Snapshot> snapshots = new LinkedHashMap<>();
+    private static final class Dismissal {
+        final NotificationModel.Entry entry;
+        boolean sawHidden;
+
+        Dismissal(NotificationModel.Entry entry) { this.entry = entry; }
+
+        boolean rearmed(String entity, NotificationModel.Snapshot snapshot) {
+            if (!entity.equals(entry.conditionEntity)) return false;
+            if (entry.visibleWhen(snapshot)) return sawHidden;
+            sawHidden = true;
+            return false;
+        }
+    }
+
+    private final Map<String, Dismissal> dismissed = new LinkedHashMap<>();
     private PluginHost host;
     private NotificationModel.Config config;
     private NotificationModel.Item selected;
@@ -102,6 +117,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         sourceError = null;
         subscribed.clear();
         snapshots.clear();
+        dismissed.clear();
         rotation.reset();
         previewRotation.reset();
         Map<String, Object> initial = new LinkedHashMap<>(settings);
@@ -247,6 +263,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         // A runtime API failure is latched until restart; configuration errors are recoverable.
         try {
             config = new NotificationModel.Config(settings);
+            dismissed.values().removeIf(dismissal -> config.entries.stream().noneMatch(dismissal.entry::sameCondition));
         } catch (IllegalArgumentException error) {
             config = null;
             configError = error.getMessage();
@@ -320,7 +337,12 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
                     if (!event.startsWith("ks.ha.entity.")) return;
                     String entity = event.substring("ks.ha.entity.".length());
                     if (!subscribed.contains(entity)) return;
-                    snapshots.put(entity, new NotificationModel.Snapshot(payload));
+                    NotificationModel.Snapshot snapshot = new NotificationModel.Snapshot(payload);
+                    snapshots.put(entity, snapshot);
+                    // A transport outage or dropped subscription is not an observed visibility change.
+                    if ("available".equals(snapshot.status) || "unavailable".equals(snapshot.status)) {
+                        dismissed.values().removeIf(dismissal -> dismissal.rearmed(entity, snapshot));
+                    }
                     break;
             }
             refresh();
@@ -378,7 +400,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         synchronized (this) {
             if (!running || chip == null || config == null || runtimeError != null) return;
             try {
-                chip.show(selected, config.motion, config.textScale, config.darkSurface(screensaver), effectiveAppearance());
+                chip.show(selected, config.motion, config.textScale, config.darkSurface(screensaver), effectiveAppearance(), config.opacity);
             } catch (RuntimeException | LinkageError error) {
                 fault("Cannot render the notification chip", error);
             }
@@ -415,9 +437,15 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
             && config.enabled && (preview || (config.allows(screensaver) && !config.entries.isEmpty()));
         cardActive = runtimeError == null && config != null && cardStateKnown && cardHeld;
         boolean watch = cardActive || (active && !preview);
-        syncSources(watch ? config.sources : Collections.emptySet());
+        Set<String> wanted = new LinkedHashSet<>(watch ? config.sources : Collections.emptySet());
+        // Observe rearm transitions even while the screen/overlay/card is inactive.
+        if (runtimeError == null && config != null) {
+            for (Dismissal dismissal : dismissed.values()) wanted.add(dismissal.entry.conditionEntity);
+        }
+        syncSources(wanted);
         List<NotificationModel.Item> items = watch
             ? NotificationModel.eligible(config, snapshots, Locale.getDefault()) : Collections.emptyList();
+        if (watch) items.removeIf(item -> dismissed.containsKey(item.entry.entity));
         liveSelected = watch ? rotation.select(items, clock.now(), config.dwellMs) : null;
         if (!watch) rotation.reset();
         sourceError = watch ? sourceProblems() : null;
@@ -522,6 +550,15 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         }
     }
 
+    synchronized void dismiss(NotificationModel.Item item) {
+        if (!running || !shown || preview || runtimeError != null || config == null || item.entry == null) return;
+        NotificationModel.Entry entry = item.entry;
+        if (config.entries.stream().noneMatch(entry::sameCondition)
+            || !entry.visibleWhen(snapshots.get(entry.conditionEntity))) return;
+        dismissed.putIfAbsent(entry.entity, new Dismissal(entry));
+        refreshSafely();
+    }
+
     private void show() {
         final int revision = ++overlayRevision;
         final boolean adaptiveWidth = config.autoWidth;
@@ -532,13 +569,18 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         OverlaySpec spec = OverlaySpec.at(anchor(config.anchor))
             .size(config.autoWidth ? OverlaySpec.WRAP : config.width, OverlaySpec.WRAP)
             .inset(12).offset(config.offsetX, config.offsetY)
-            .onTop(onTop).touchable(false).closeOnBack(false);
+            .onTop(onTop).touchable(true).closeOnBack(false);
         shown = true;
         overlayOnTop = onTop;
         host.showOverlay(OVERLAY, spec, new OverlayFactory() {
             @Override public View create(Context context, KsTheme theme) {
                 synchronized (LiveNotificationsPlugin.this) {
-                    NotificationChip created = new NotificationChip(context, theme, adaptiveWidth, textScale, darkSurface);
+                    NotificationChip created = new NotificationChip(context, theme, adaptiveWidth, textScale,
+                        darkSurface, item -> {
+                            synchronized (LiveNotificationsPlugin.this) {
+                                if (shown && overlayRevision == revision) dismiss(item);
+                            }
+                        });
                     if (running && shown && overlayRevision == revision && runtimeError == null) {
                         if (activityVisibility == null) {
                             activityVisibility = new ActivityVisibility(visible -> main.post(() -> {
@@ -550,7 +592,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
                         activityVisibility.attach(context);
                         chip = created;
                         created.show(selected, config.motion, config.textScale, config.darkSurface(screensaver),
-                            effectiveAppearance());
+                            effectiveAppearance(), config.opacity);
                     }
                     return created;
                 }

@@ -20,6 +20,8 @@ import static com.shymoose.livenotifications.CoreTest.*;
 public final class ControllerTest {
     public static void main(String[] args) throws Exception {
         lifecycleAndReuse();
+        dismissUntilVisibilityRetriggers();
+        dismissalUpdatesDashboardCard();
         initialReadRaces();
         previewLifetime();
         invalidConfigurationAndFailures();
@@ -54,7 +56,7 @@ public final class ControllerTest {
         f.host.complete("isScreenOn", true);
         check(f.host.entities().size() == 2, "deduplicated entity subscriptions after both reads");
         check(f.host.shows == 1, "one overlay created for active period");
-        check(f.host.spec.onTop() && !f.host.spec.touchable() && !f.host.spec.closeOnBack(), "purely passive overlay");
+        check(f.host.spec.onTop() && f.host.spec.touchable() && !f.host.spec.closeOnBack(), "overlay accepts dismissal without intercepting Back");
         check(f.host.spec.width() == OverlaySpec.WRAP && f.host.spec.height() == OverlaySpec.WRAP && f.host.spec.offsetY() == -32,
             "placement defaults reach SDK");
         check(selected(f.plugin) == null, "wait for fresh entity snapshots");
@@ -88,6 +90,60 @@ public final class ControllerTest {
         check(f.host.shows == 2 && selected(f.plugin) == null, "wake waits for fresh values instead of reusing stale data");
         f.plugin.onEvent("ks.screensaver.state", map("active", false));
         check(f.host.entities().isEmpty() && f.host.hides == 2, "saver exit tears down active work");
+    }
+
+    private static void dismissUntilVisibilityRetriggers() throws Exception {
+        Fixture f = new Fixture(Arrays.asList(
+            map("entity", "sensor.a", "advanced", true, "conditionEntity", "binary_sensor.ready",
+                "rule", "Equals", "operand", "on"), row("sensor.a"), row("sensor.b")));
+        f.host.complete("isScreenOn", true);
+        f.host.complete("isScreensaverActive", false);
+        f.entity("binary_sensor.ready", "available", "on");
+        f.entity("sensor.a", "available", "a");
+        f.entity("sensor.b", "available", "b");
+        NotificationModel.Item item = selected(f.plugin);
+        check(item.id == 0, "first row selected before dismissing");
+        f.plugin.dismiss(item);
+        check(selected(f.plugin).id == 2, "dismissal skips every row for that entity, not other entities");
+        f.entity("sensor.a", "available", "updated");
+        f.entity("binary_sensor.ready", "disconnected", null);
+        f.entity("binary_sensor.ready", "available", "on");
+        f.scheduler.advance(20_000);
+        check(selected(f.plugin).id == 2, "status changes, reconnect and rotation do not rearm");
+        f.settings.put("opacity", 35);
+        int shows = f.host.shows;
+        f.plugin.configure(f.settings);
+        check(selected(f.plugin).id == 2 && f.host.shows == shows, "opacity changes preserve dismissal and overlay");
+        f.entity("binary_sensor.ready", "available", "off");
+        f.scheduler.advance(20_000);
+        check(selected(f.plugin).id == 2, "unmatched condition alone does not rearm a duplicate row");
+        f.plugin.onEvent("ks.screen.state", map("on", false));
+        check(f.host.entities().equals(Collections.singleton("ha.entity.binary_sensor.ready")),
+            "keep only the dismissed condition source while the screen is off");
+        f.entity("binary_sensor.ready", "available", "on");
+        check(f.host.entities().isEmpty(), "release the retained condition source after rearming");
+        f.plugin.onEvent("ks.screen.state", map("on", true));
+        f.entity("binary_sensor.ready", "available", "on");
+        f.entity("sensor.a", "available", "again");
+        check(selected(f.plugin).id == 0, "hidden then visible makes the dismissed entity eligible again");
+    }
+
+    private static void dismissalUpdatesDashboardCard() throws Exception {
+        Fixture f = new Fixture(Collections.singletonList(row("sensor.a")));
+        f.host.complete("isScreenOn", true);
+        f.host.complete("isScreensaverActive", false);
+        f.plugin.onEvent("ks.dashboard.cards", cardState(1, 1));
+        f.entity("sensor.a", "available", "a");
+        f.scheduler.advance(DashboardCard.PUBLISH_MS);
+        check(Boolean.TRUE.equals(f.host.cardData.get("active")), "card shows the active entity");
+        f.plugin.dismiss(selected(f.plugin));
+        f.scheduler.advance(DashboardCard.PUBLISH_MS);
+        check(selected(f.plugin) == null && Boolean.FALSE.equals(f.host.cardData.get("active")),
+            "dismissing the only entity clears both surfaces");
+        f.entity("sensor.a", "unavailable", null);
+        f.entity("sensor.a", "available", "again");
+        f.scheduler.advance(DashboardCard.PUBLISH_MS);
+        check("again".equals(f.host.cardData.get("value")), "Available rule rearms after explicit unavailability");
     }
 
     private static void initialReadRaces() throws Exception {

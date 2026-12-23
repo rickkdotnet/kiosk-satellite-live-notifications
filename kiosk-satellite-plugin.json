@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "ks-live-notifications",
   "name": "Live notifications",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "icon": "icon.png",
   "minAppVersion": "2026.12.18",
   "minAndroidSdk": 26,
@@ -39,6 +39,11 @@
       "key": "style", "title": "Style", "type": "select", "default": "Native",
       "options": ["Native", "Glass"], "group": "Overlay",
       "description": "Native follows the KS theme; Glass is dark and translucent."
+    },
+    {
+      "key": "opacity", "title": "Opacity", "type": "number", "default": 100,
+      "min": 10, "max": 100, "step": 5, "unit": "%", "group": "Overlay",
+      "description": "Opacity of the notification overlay, including its text and controls."
     },
     {
       "key": "textScale", "title": "Text and icon size", "type": "number", "default": 100,

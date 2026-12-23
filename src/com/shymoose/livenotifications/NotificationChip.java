@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.function.Consumer;
 import me.jxl.kiosk.plugins.KsTheme;
 
 /** One clipped, fixed-size surface; only the inner content rolls. Main thread only. */
@@ -40,11 +41,13 @@ final class NotificationChip extends FrameLayout {
     private Colors colors;
     private int textScale;
     private final View indicator;
+    private final TextView close;
     private ObjectAnimator pulse;
     private boolean lastMotion;
     private final ViewTreeObserver.OnGlobalLayoutListener redrawAfterLayout = this::postInvalidateOnAnimation;
 
-    NotificationChip(Context context, KsTheme theme, boolean adaptiveWidth, int textScale, boolean darkSurface) {
+    NotificationChip(Context context, KsTheme theme, boolean adaptiveWidth, int textScale, boolean darkSurface,
+                     Consumer<NotificationModel.Item> dismiss) {
         super(context);
         this.theme = theme;
         this.adaptiveWidth = adaptiveWidth;
@@ -63,6 +66,17 @@ final class NotificationChip extends FrameLayout {
         indicator = new LiveLight(context);
         addView(indicator, new FrameLayout.LayoutParams(0, 0));
         indicator.setVisibility(INVISIBLE);
+        close = new TextView(context);
+        close.setText("\u00d7");
+        close.setTextSize(26);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription("Dismiss notification");
+        close.setFocusable(true);
+        close.setOnClickListener(view -> {
+            if (item != null && item.entry != null) dismiss.accept(item);
+        });
+        close.setVisibility(GONE);
+        addView(close, new FrameLayout.LayoutParams(0, 0));
         current = first;
         outgoing = second;
         restyle(theme);
@@ -82,11 +96,14 @@ final class NotificationChip extends FrameLayout {
         setBackground(surface);
         first.style();
         second.style();
-        FrameLayout.LayoutParams lightSize = new FrameLayout.LayoutParams(theme.px(30), theme.px(30), Gravity.TOP | Gravity.END);
-        lightSize.topMargin = theme.px(6);
+        FrameLayout.LayoutParams lightSize = new FrameLayout.LayoutParams(theme.px(30), theme.px(30), Gravity.BOTTOM | Gravity.END);
+        lightSize.bottomMargin = theme.px(6);
         lightSize.setMarginEnd(theme.px(6));
         indicator.setLayoutParams(lightSize);
         ((LiveLight) indicator).setColor(colors.light);
+        close.setTextColor(colors.value);
+        // Keep the 48 dp target separate from the live light below it.
+        close.setLayoutParams(new FrameLayout.LayoutParams(theme.px(48), theme.px(48), Gravity.TOP | Gravity.END));
         contentHeight = Math.max(theme.px(84),
             first.label.getLineHeight() + first.value.getLineHeight() + theme.px(34));
         requestLayout();
@@ -111,7 +128,8 @@ final class NotificationChip extends FrameLayout {
     }
 
     void show(NotificationModel.Item next, boolean motion, int scale, boolean darkSurface,
-              ScreensaverAppearance appearance) {
+              ScreensaverAppearance appearance, int opacity) {
+        setAlpha(opacity / 100f);
         lastMotion = motion;
         if (textScale != scale || this.darkSurface != darkSurface || !this.appearance.equals(appearance)) {
             textScale = scale;
@@ -125,6 +143,7 @@ final class NotificationChip extends FrameLayout {
             setVisibility(INVISIBLE);
             return;
         }
+        close.setVisibility(next.entry == null ? GONE : VISIBLE);
         boolean changed = item != null && item.id != next.id;
         setContentDescription(next.description());
         boolean wasVisible = getVisibility() == VISIBLE;
@@ -192,6 +211,7 @@ final class NotificationChip extends FrameLayout {
         finishTransition();
         item = null;
         stopPulse();
+        close.setVisibility(GONE);
         indicator.setVisibility(INVISIBLE);
         setVisibility(INVISIBLE);
     }
@@ -248,7 +268,7 @@ final class NotificationChip extends FrameLayout {
             super(context);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
-            setPadding(theme.px(16), theme.px(10), theme.px(44), theme.px(10));
+            setPadding(theme.px(16), theme.px(10), theme.px(48), theme.px(10));
             icon = new ImageView(context);
             icon.setScaleType(ImageView.ScaleType.FIT_XY);
             LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(0, 0);
