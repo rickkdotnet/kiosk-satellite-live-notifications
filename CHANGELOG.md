@@ -1,14 +1,16 @@
 # Changelog
 
-## 0.1.18
+Fork builds use `<upstream-version>-rick.<revision>`. The suffix identifies the fork; it is not an upstream release or a higher SemVer version than the base.
+
+## 0.1.15-rick.3 (previously built as 0.1.18)
 
 - Add an Overlay switch to hide the dismiss button without disabling tap actions. It defaults to on.
 
-## 0.1.17
+## 0.1.15-rick.2 (previously built as 0.1.17)
 
 - Add an optional KS tap action per notification row, shared by the overlay and native dashboard card.
 
-## 0.1.16
+## 0.1.15-rick.1 (previously built as 0.1.16)
 
 - Add an overlay close button that dismisses the primary entity until the dismissed notification's visibility rule goes false and then true.
 - Add an Overlay opacity slider (10–100%) for dashboards and screensavers.
