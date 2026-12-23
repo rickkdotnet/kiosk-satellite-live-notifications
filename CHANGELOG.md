@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.18
+
+- Add an Overlay switch to hide the dismiss button without disabling tap actions. It defaults to on.
+
 ## 0.1.17
 
 - Add an optional KS tap action per notification row, shared by the overlay and native dashboard card.

@@ -429,7 +429,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
         synchronized (this) {
             if (!running || chip == null || config == null || runtimeError != null) return;
             try {
-                chip.show(selected, config.motion, config.textScale, config.darkSurface(screensaver), effectiveAppearance(), config.opacity);
+                chip.show(selected, config.motion, config.textScale, config.darkSurface(screensaver), effectiveAppearance(), config.opacity, config.showDismissButton);
             } catch (RuntimeException | LinkageError error) {
                 fault("Cannot render the notification chip", error);
             }
@@ -589,7 +589,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
     }
 
     synchronized void dismiss(NotificationModel.Item item) {
-        if (!running || !shown || preview || runtimeError != null || config == null || item.entry == null) return;
+        if (!canRunActions() || !shown || preview || !config.showDismissButton || item.entry == null) return;
         NotificationModel.Entry entry = item.entry;
         if (config.entries.stream().noneMatch(entry::sameCondition)
             || !entry.visibleWhen(snapshots.get(entry.conditionEntity))) return;
@@ -634,7 +634,7 @@ public final class LiveNotificationsPlugin implements KioskPlugin {
                         activityVisibility.attach(context);
                         chip = created;
                         created.show(selected, config.motion, config.textScale, config.darkSurface(screensaver),
-                            effectiveAppearance(), config.opacity);
+                            effectiveAppearance(), config.opacity, config.showDismissButton);
                     }
                     return created;
                 }

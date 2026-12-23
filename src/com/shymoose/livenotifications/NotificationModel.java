@@ -32,7 +32,7 @@ final class NotificationModel {
     };
 
     static final class Config {
-        final boolean enabled, motion, autoWidth;
+        final boolean enabled, motion, autoWidth, showDismissButton;
         final int dwellMs, offsetX, offsetY, width, textScale, opacity;
         final String anchor, displayScope, style, screensaverStyle;
         final List<Entry> entries;
@@ -41,6 +41,7 @@ final class NotificationModel {
 
         Config(Map<String, Object> settings) {
             enabled = bool(settings, "enabled", true);
+            showDismissButton = bool(settings, "showDismissButton", true);
             displayScope = choice(settings, "displayScope", "Always",
                 new String[]{"Always", "Screensaver only", "Dashboard only"});
             style = choice(settings, "style", "Native", new String[]{"Native", "Glass"});

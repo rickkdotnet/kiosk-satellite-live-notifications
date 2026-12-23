@@ -78,7 +78,7 @@ You need [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) **2026.1
 4. **Set the overlay.** Under **Overlay**, set **Show on** (Always, Screensaver only, Dashboard only), **Style**, and **Opacity** (10–100%, default 100%). Opacity applies to the whole overlay, not the native dashboard card.
 5. **Place it.** Under **Placement**, turn on **Preview notifications** to position the chip, then turn it off.
 
-Tap **×** on a live overlay notification to dismiss all rows for its primary entity from the overlay and native dashboard card. Other entities keep rotating. The dismissed notification's **Show when** rule must become false and then true before the entity can return. Dismissals are local to the running plugin session.
+Keep **Overlay > Show dismiss button** on (the default) to show **×**, or turn it off without changing tap actions. Tap **×** on a live overlay notification to dismiss all rows for its primary entity from the overlay and native dashboard card. Other entities keep rotating. The dismissed notification's **Show when** rule must become false and then true before the entity can return. Dismissals are local to the running plugin session.
 
 To make a notification interactive, edit its row and choose **Tap action**. The KS action picker can navigate to a dashboard view, open an app, or run a Home Assistant action. Tapping the live overlay or native dashboard card runs the action for the notification on screen. **×** still only dismisses, and preview samples never run actions.
 

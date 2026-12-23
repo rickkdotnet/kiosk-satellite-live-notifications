@@ -86,6 +86,8 @@ class ContractsTest(unittest.TestCase):
                     self.assertLessEqual(field["min"], field["default"])
                     self.assertLessEqual(field["default"], field["max"])
         verify(MANIFEST["settings"])
+        dismiss = next(field for field in MANIFEST["settings"] if field["key"] == "showDismissButton")
+        self.assertEqual((dismiss["type"], dismiss["default"], dismiss["group"]), ("boolean", True, "Overlay"))
         entries = next(field for field in MANIFEST["settings"] if field["key"] == "entries")
         action = next(field for field in entries["fields"] if field["key"] == "tapAction")
         self.assertEqual((action["type"], action["default"]), ("action", {}))

@@ -23,6 +23,7 @@ public final class ControllerTest {
         dismissUntilVisibilityRetriggers();
         dismissalUpdatesDashboardCard();
         perNotificationTapActions();
+        optionalDismissButton();
         initialReadRaces();
         previewLifetime();
         invalidConfigurationAndFailures();
@@ -185,6 +186,25 @@ public final class ControllerTest {
         f.plugin.configure(f.settings);
         f.plugin.tapOverlay(selected(f.plugin));
         check(f.host.actions.size() == 3, "preview never runs an action");
+    }
+
+    private static void optionalDismissButton() throws Exception {
+        Fixture f = new Fixture(Collections.singletonList(map("entity", "sensor.a", "tapAction", map("type", "alarms"))));
+        f.host.complete("isScreenOn", true);
+        f.host.complete("isScreensaverActive", false);
+        f.entity("sensor.a", "available", "a");
+        int shows = f.host.shows;
+        NotificationModel.Item before = selected(f.plugin);
+        f.settings.put("showDismissButton", false);
+        f.plugin.configure(f.settings);
+        f.plugin.dismiss(before);
+        check(selected(f.plugin) != null && f.host.shows == shows, "hiding the button blocks stale dismiss clicks without rebuilding");
+        f.plugin.tapOverlay(selected(f.plugin));
+        check(f.host.actions.equals(Collections.singletonList("entries.0.tapAction")), "tap action still works");
+        f.settings.put("showDismissButton", true);
+        f.plugin.configure(f.settings);
+        f.plugin.dismiss(selected(f.plugin));
+        check(selected(f.plugin) == null, "re-enabling the button allows dismissal again");
     }
 
     private static void initialReadRaces() throws Exception {

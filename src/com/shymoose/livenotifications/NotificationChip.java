@@ -39,7 +39,7 @@ final class NotificationChip extends FrameLayout {
     private AnimatorSet transition;
     private int contentHeight;
     private final boolean adaptiveWidth;
-    private boolean darkSurface;
+    private boolean darkSurface, showDismissButton;
     private ScreensaverAppearance appearance = ScreensaverAppearance.NORMAL;
     private Colors colors;
     private int textScale;
@@ -82,7 +82,7 @@ final class NotificationChip extends FrameLayout {
         close.setContentDescription("Dismiss notification");
         close.setFocusable(true);
         close.setOnClickListener(view -> {
-            if (item != null && item.entry != null) dismiss.accept(item);
+            if (showDismissButton && item != null && item.entry != null) dismiss.accept(item);
         });
         close.setVisibility(GONE);
         addView(close, new FrameLayout.LayoutParams(0, 0));
@@ -154,7 +154,8 @@ final class NotificationChip extends FrameLayout {
     }
 
     void show(NotificationModel.Item next, boolean motion, int scale, boolean darkSurface,
-              ScreensaverAppearance appearance, int opacity) {
+              ScreensaverAppearance appearance, int opacity, boolean showDismissButton) {
+        this.showDismissButton = showDismissButton;
         setAlpha(opacity / 100f);
         lastMotion = motion;
         if (textScale != scale || this.darkSurface != darkSurface || !this.appearance.equals(appearance)) {
@@ -169,7 +170,8 @@ final class NotificationChip extends FrameLayout {
             setVisibility(INVISIBLE);
             return;
         }
-        close.setVisibility(next.entry == null ? GONE : VISIBLE);
+        close.setVisibility(showDismissButton && next.entry != null ? VISIBLE : GONE);
+        if (transition != null && outgoing.bound != null) outgoing.updateEndPadding(outgoing.bound);
         setActionable(next.entry != null && next.entry.hasTapAction);
         boolean changed = item != null && item.id != next.id;
         setContentDescription(next.description());
@@ -342,8 +344,17 @@ final class NotificationChip extends FrameLayout {
             progress.colors(colors.track, colors.fill);
         }
 
+        void updateEndPadding(NotificationModel.Item item) {
+            boolean indicatorSpace = item.entry == null ? item.liveIndicator : item.entry.liveIndicator;
+            int end = theme.px(showDismissButton && item.entry != null ? 48 : indicatorSpace ? 44 : 16);
+            if (getPaddingEnd() != end || getPaddingStart() != theme.px(16)) {
+                setPaddingRelative(theme.px(16), theme.px(10), end, theme.px(10));
+            }
+        }
+
         void bind(NotificationModel.Item item) {
             bound = item;
+            updateEndPadding(item);
             label.setText(item.label);
             label.setVisibility(item.showState ? VISIBLE : GONE);
             value.setText(item.statusText());
